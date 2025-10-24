@@ -1,65 +1,155 @@
-import Image from "next/image";
+"use client";
+import * as React from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { CodeBlock } from "@/components/CodeBlock";
+import { API_BASE } from "@/lib/config";
+
+type Result = {
+  success: boolean;
+  detected?: any;
+  dockerfile?: string;
+  imageTag?: string;
+  logs?: string[];
+  error?: string;
+};
 
 export default function Home() {
+  const [repoUrl, setRepoUrl] = React.useState("");
+  const [pat, setPat] = React.useState("");
+  const [imageName, setImageName] = React.useState("");
+  const [loading, setLoading] = React.useState(false);
+  const [res, setRes] = React.useState<Result | null>(null);
+  const [pushLoading, setPushLoading] = React.useState(false);
+  const [pushMsg, setPushMsg] = React.useState<string | null>(null);
+  const [pushBranch, setPushBranch] = React.useState<string | null>(null);
+
+  function repoBranchUrl(repoUrl: string, branch: string) {
+    try {
+      const clean = repoUrl.replace(/\.git$/, "");
+      if (clean.startsWith("https://github.com/")) {
+        return `${clean}/tree/${branch}`;
+      }
+    } catch {}
+    return null;
+  }
+
+  async function onGenerate() {
+    setLoading(true);
+    setRes(null);
+    setPushMsg(null);
+    try {
+      const r = await fetch(`${API_BASE}/api/generate-build`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ repoUrl, pat, imageName: imageName || undefined }),
+      });
+      const data = await r.json();
+      setRes(data);
+    } catch (e: any) {
+      setRes({ success: false, error: e.message });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function onPush() {
+    if (!res?.dockerfile) return;
+    setPushLoading(true);
+    setPushMsg(null);
+    setPushBranch(null);
+    try {
+      const r = await fetch(`${API_BASE}/api/push-dockerfile`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ repoUrl, pat, dockerfile: res.dockerfile }),
+      });
+      const data = await r.json();
+      if (data.success) {
+        setPushMsg(`Pushed to branch ${data.branch}`);
+        setPushBranch(data.branch || null);
+      }
+      else setPushMsg(`Push failed: ${data.error || "unknown error"}`);
+    } catch (e: any) {
+      setPushMsg(`Push failed: ${e.message}`);
+    } finally {
+      setPushLoading(false);
+    }
+  }
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="min-h-screen bg-zinc-50 dark:bg-black text-black dark:text-white">
+      <main className="mx-auto max-w-3xl px-4 py-10">
+        <h1 className="text-3xl font-semibold tracking-tight">DockGen AI</h1>
+        <p className="mt-2 text-neutral-600 dark:text-neutral-400">
+          Generate a Dockerfile from a GitHub repo and build a real Docker image in one click.
+        </p>
+
+        <div className="mt-8 grid gap-4">
+          <label className="grid gap-2">
+            <span className="text-sm">GitHub Repository URL</span>
+            <Input placeholder="https://github.com/user/repo" value={repoUrl} onChange={(e) => setRepoUrl(e.target.value)} />
+          </label>
+          <label className="grid gap-2">
+            <span className="text-sm">Personal Access Token (PAT)</span>
+            <Input type="password" placeholder="ghp_..." value={pat} onChange={(e) => setPat(e.target.value)} />
+          </label>
+          <label className="grid gap-2">
+            <span className="text-sm">Image name (optional)</span>
+            <Input placeholder="myapp:latest" value={imageName} onChange={(e) => setImageName(e.target.value)} />
+          </label>
+          <div className="flex gap-3">
+            <Button onClick={onGenerate} disabled={loading || !repoUrl || !pat}>
+              {loading ? "Generating & Building..." : "Generate & Build Image"}
+            </Button>
+            {res?.dockerfile ? (
+              <Button variant="secondary" onClick={onPush} disabled={pushLoading}>
+                {pushLoading ? "Pushing..." : "Push Dockerfile to Repo"}
+              </Button>
+            ) : null}
+          </div>
+          {pushMsg ? (
+            <div className="text-sm text-neutral-600 dark:text-neutral-400">
+              {pushMsg}
+              {pushBranch ? (
+                (() => {
+                  const url = repoBranchUrl(repoUrl, pushBranch);
+                  return url ? (
+                    <>
+                      {" "}
+                      <a className="underline" href={url} target="_blank" rel="noreferrer">
+                        View on GitHub
+                      </a>
+                    </>
+                  ) : null;
+                })()
+              ) : null}
+            </div>
+          ) : null}
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+
+        {res ? (
+          <div className="mt-10 grid gap-6">
+            {typeof res.detected !== "undefined" ? (
+              <CodeBlock label="Detected stack" code={JSON.stringify(res.detected, null, 2)} />
+            ) : null}
+            {res.dockerfile ? <CodeBlock label="Generated Dockerfile" code={res.dockerfile} /> : null}
+            {res.imageTag ? (
+              <div className="text-sm">Image tag: <span className="font-mono">{res.imageTag}</span></div>
+            ) : null}
+            {Array.isArray(res.logs) ? <CodeBlock label="Build logs" code={res.logs.join("")} /> : null}
+            {res.error ? (
+              <div className="text-red-600">Error: {res.error}</div>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="mt-12 text-xs text-neutral-500">
+          Note: Docker must be installed and running on the server where the backend executes.
         </div>
       </main>
     </div>
   );
 }
+

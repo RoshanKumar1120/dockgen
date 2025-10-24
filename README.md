@@ -34,3 +34,20 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## DockGen Frontend Usage
+
+This app expects a backend at `http://localhost:4000` by default. To point somewhere else, set:
+
+```
+NEXT_PUBLIC_API_BASE=http://localhost:4000
+```
+
+Then run the app:
+
+```
+npm install
+npm run dev
+```
+
+You can enter a GitHub repo URL and a GitHub PAT, click "Generate & Build Image" to generate a Dockerfile and build a Docker image via the backend.
